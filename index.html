@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>COSMO CALC</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* BASE & RESET */
+        *, *::before, *::after { box-sizing: border-box; }
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background-color: #050a14;
+            color: #fff;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* HARDWARE ACCELERATION / ANIMATIONS */
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+        
+        .perspective-grid {
+            position: absolute;
+            bottom: 0px; left: -50%; right: -50%;
+            height: 60vh;
+            background-image: 
+                linear-gradient(rgba(0, 245, 255, 0.4) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(168, 85, 247, 0.3) 1px, transparent 1px);
+            background-size: 60px 60px;
+            transform: perspective(600px) rotateX(75deg);
+            transform-origin: bottom center;
+            pointer-events: none;
+            z-index: -2;
+            animation: gridMove 2s linear infinite;
+        }
+
+        @keyframes gridMove {
+            0% { transform: perspective(600px) rotateX(75deg) translateY(0); }
+            100% { transform: perspective(600px) rotateX(75deg) translateY(60px); }
+        }
+
+        .shooting-star {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 1px; height: 1px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 0 4px rgba(255,255,255,0.1), 0 0 0 8px rgba(255,255,255,0.1), 0 0 20px rgba(255,255,255,1);
+            animation: shoot 5s linear infinite;
+            opacity: 0;
+            pointer-events: none; z-index: -1;
+        }
+        .shooting-star::before {
+            content: '';
+            position: absolute;
+            top: 50%; transform: translateY(-50%);
+            width: 150px; height: 1px;
+            background: linear-gradient(90deg, #fff, transparent);
+        }
+        .s1 { animation-delay: 2s; top: 10%; left: 80%; }
+        .s2 { animation-delay: 6s; top: 30%; left: 90%; }
+        
+        @keyframes shoot {
+            0% { transform: translateX(200px) translateY(-200px) rotate(-45deg); opacity: 1; }
+            5% { transform: translateX(-600px) translateY(600px) rotate(-45deg); opacity: 0; }
+            100% { transform: translateX(-600px) translateY(600px) rotate(-45deg); opacity: 0; }
+        }
+
+        .floating-symbols {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            pointer-events: none; z-index: -2; overflow: hidden;
+        }
+        .symbol {
+            position: absolute;
+            bottom: -50px;
+            font-size: 32px;
+            color: #00f5ff;
+            opacity: 0.08;
+            animation: floatUp 20s linear infinite;
+        }
+        .symbol:nth-child(1) { left: 10%; animation-duration: 22s; animation-delay: 0s; }
+        .symbol:nth-child(2) { left: 25%; animation-duration: 18s; animation-delay: 3s; color: #a855f7; }
+        .symbol:nth-child(3) { left: 40%; animation-duration: 25s; animation-delay: 8s; }
+        .symbol:nth-child(4) { left: 55%; animation-duration: 15s; animation-delay: 1s; }
+        .symbol:nth-child(5) { left: 70%; animation-duration: 28s; animation-delay: 5s; color: #a855f7; }
+        .symbol:nth-child(6) { left: 85%; animation-duration: 20s; animation-delay: 10s; }
+
+        @keyframes floatUp {
+            from { transform: translateY(0) rotate(0deg); opacity: 0; }
+            10% { opacity: 0.08; }
+            90% { opacity: 0.08; }
+            to { transform: translateY(-110vh) rotate(360deg); opacity: 0; }
+        }
+
+        /* REDUCED MOTION */
+        @media (prefers-reduced-motion: reduce) {
+            *, ::before, ::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+            .perspective-grid, .floating-symbols, .shooting-star, canvas {
+                display: none !important;
+            }
+        }
+
+        /* LAYOUT CONTAINERS */
+        .calculator-container {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            height: 100vh;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .display-wrapper {
+            background: rgba(5, 10, 20, 0.85);
+            border: 2px solid #00f5ff;
+            border-radius: 16px;
+            padding: 20px 25px;
+            min-height: 140px;
+            position: relative;
+            box-shadow: 0 0 25px rgba(0, 245, 255, 0.2), inset 0 0 20px rgba(0, 245, 255, 0.15);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            flex-shrink: 0;
+            backdrop-filter: blur(10px);
+            margin-bottom: 20px;
+            z-index: 20;
+        }
+
+        .display-wrapper::after {
+            content: "";
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .brand {
+            position: absolute; top: 12px; left: 20px;
+            font-size: 0.8rem; color: #a855f7; font-weight: 700;
+            letter-spacing: 2px;
+            text-shadow: 0 0 5px #a855f7;
+            z-index: 11;
+        }
+        
+        .status-bar {
+            position: absolute; top: 12px; right: 20px;
+            font-size: 0.8rem; color: #00f5ff;
+            display: flex; gap: 15px;
+            z-index: 11;
+             font-family: 'JetBrains Mono', monospace;
+        }
+
+        .expression {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.1rem;
+            color: rgba(0, 245, 255, 0.7);
+            min-height: 1.5rem;
+            text-align: right;
+            margin-top: 15px;
+            word-break: break-all;
+            z-index: 11;
+            position: relative;
+        }
+
+        .result {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 3rem;
+            color: #fff;
+            text-align: right;
+            word-break: break-all;
+            text-shadow: 0 0 15px #00f5ff;
+            z-index: 11;
+            position: relative;
+            line-height: 1.1;
+        }
+
+        .shake {
+            animation: errorShake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+            color: #ff3366 !important;
+            text-shadow: 0 0 15px #ff3366 !important;
+        }
+        @keyframes errorShake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(3px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* PANELS */
+        .panels-wrapper {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            display: contents; /* MAGIC For Desktop Grid */
+        }
+        
+        .panel {
+            background: rgba(10, 20, 35, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 245, 255, 0.2);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), inset 0 0 15px rgba(0, 245, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        /* KEYPADS */
+        .keypad {
+            display: grid; gap: 12px; height: 100%;
+        }
+        .keypad-main {
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(6, 1fr);
+        }
+        .keypad-sci {
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(7, 1fr);
+        }
+
+        /* BUTTONS */
+        .btn {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 2px solid rgba(255, 255, 255, 0.15);
+            color: #e2e8f0; font-family: 'Orbitron', sans-serif;
+            font-size: 1rem;
+            position: relative; overflow: hidden;
+            border-radius: 10px; cursor: pointer;
+            outline: none; transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+            display: flex; justify-content: center; align-items: center;
+        }
+        .btn:hover, .btn:focus-visible {
+            background: rgba(0, 245, 255, 0.1);
+            box-shadow: 0 0 20px rgba(0, 245, 255, 0.3);
+            transform: translateY(-2px);
+            border-color: rgba(0, 245, 255, 0.3);
+        }
+        .btn:active {
+            transform: scale(0.95);
+            box-shadow: inset 0 0 15px rgba(0, 245, 255, 0.5);
+        }
+
+        .btn-val {
+            background: rgba(5, 15, 30, 0.6);
+            border-color: rgba(0, 245, 255, 0.2);
+            font-family: 'JetBrains Mono', monospace; font-size: 1.4rem;
+        }
+        .btn-op {
+            background: rgba(168, 85, 247, 0.1);
+            border-color: rgba(168, 85, 247, 0.3);
+            color: #d8b4fe; font-size: 1.4rem;
+        }
+        .btn-op:hover, .btn-op:focus-visible {
+            background: rgba(168, 85, 247, 0.2);
+            box-shadow: 0 0 20px rgba(168, 85, 247, 0.4); border-color: #a855f7;
+        }
+        .btn-sci {
+            color: #2dd4bf; border-color: rgba(45, 212, 191, 0.2); font-size: 0.95rem;
+        }
+        .btn-sci:hover, .btn-sci:focus-visible {
+            background: rgba(45, 212, 191, 0.1); box-shadow: 0 0 15px rgba(45, 212, 191, 0.3); border-color: #2dd4bf;
+        }
+        .btn-mem { color: #facc15; border-color: rgba(250, 204, 21, 0.2); }
+        .btn-mem:hover, .btn-mem:focus-visible { background: rgba(250, 204, 21, 0.1); box-shadow: 0 0 15px rgba(250, 204, 21, 0.3); }
+
+        .btn-equals {
+            background: linear-gradient(135deg, #00f5ff, #a855f7);
+            color: #fff; font-weight: bold; border: none; font-size: 1.8rem;
+        }
+        .btn-equals:hover, .btn-equals:focus-visible {
+            box-shadow: 0 0 25px rgba(0, 245, 255, 0.7); filter: brightness(1.2);
+        }
+        .btn-action {
+            color: #fb7185; border-color: rgba(251, 113, 133, 0.3);
+        }
+
+        .col-span-2 { grid-column: span 2; }
+
+        /* RIPPLE EFFECT */
+        .ripple {
+            position: absolute; border-radius: 50%;
+            transform: scale(0);
+            animation: ripple 0.6s linear;
+            background: rgba(255, 255, 255, 0.7);
+            pointer-events: none;
+        }
+        @keyframes ripple {
+            to { transform: scale(4); opacity: 0; }
+        }
+
+        /* DESKTOP GRID */
+        @media (min-width: 769px) {
+            .mobile-tabs { display: none !important; }
+            .calculator-container {
+                display: grid;
+                grid-template-columns: 360px minmax(350px, 450px) 360px;
+                grid-template-rows: auto 1fr;
+                gap: 25px;
+                justify-content: center;
+                align-content: stretch;
+                padding: 40px;
+                max-width: 1440px;
+                margin: 0 auto;
+            }
+            .display-wrapper {
+                grid-column: 2;
+                grid-row: 1;
+                margin: 0;
+            }
+            #panel-sci {
+                grid-column: 1;
+                grid-row: 1 / span 2;
+            }
+            #panel-calc {
+                grid-column: 2;
+                grid-row: 2;
+            }
+            #panel-hist {
+                grid-column: 3;
+                grid-row: 1 / span 2;
+            }
+        }
+
+        /* MOBILE TABS */
+        .mobile-tabs {
+            display: flex; gap: 10px; margin-bottom: 15px; z-index: 20;
+        }
+        .tab-btn {
+            flex: 1; background: rgba(10, 20, 35, 0.8);
+            border: 1px solid rgba(0, 245, 255, 0.2); border-radius: 8px;
+            color: rgba(255,255,255,0.6); font-family: 'Orbitron';
+            padding: 12px; cursor: pointer; min-height: 48px;
+            transition: all 0.3s;
+        }
+        .tab-btn.active {
+            background: rgba(0, 245, 255, 0.15); color: #00f5ff;
+            border-color: #00f5ff; box-shadow: 0 0 15px rgba(0, 245, 255, 0.3);
+        }
+
+        @media (max-width: 768px) {
+            .calculator-container { padding: 10px; }
+            .display-wrapper { min-height: 120px; padding: 15px; margin-bottom: 10px; }
+            .result { font-size: 2.2rem; }
+            .panels-wrapper {
+                display: block; /* revert contents */
+                flex: 1; position: relative; overflow: hidden;
+            }
+            .panel {
+                position: absolute; top:0; left:0; width:100%; height:100%;
+                opacity: 0; pointer-events: none; transition: transform 0.3s ease, opacity 0.3s ease;
+                overflow-y: auto;
+            }
+            .panel.active {
+                opacity: 1; pointer-events: all;
+                transform: translateX(0);
+            }
+            .panel-left.hide-mobile { transform: translateX(-100%); }
+            .panel-right.hide-mobile { transform: translateX(100%); }
+            
+            .keypad { gap: 8px; }
+            .keypad-main { grid-auto-rows: minmax(50px, 1fr); }
+            .keypad-sci { grid-auto-rows: minmax(48px, 1fr); }
+        }
+
+        /* RIGHT PANEL: HISTORY & UNITS */
+        .right-tabs {
+            display: flex; margin-bottom: 20px;
+            border-bottom: 2px solid rgba(0, 245, 255, 0.2);
+        }
+        .sub-tab-btn {
+            flex: 1; background: transparent; border: none;
+            color: #fff; opacity: 0.5; padding: 10px; font-family: 'Orbitron';
+            cursor: pointer; transition: all 0.3s;
+        }
+        .sub-tab-btn.active {
+            opacity: 1; border-bottom: 2px solid #a855f7; color: #a855f7;
+            text-shadow: 0 0 10px rgba(168, 85, 247, 0.5);
+        }
+        .right-content {
+            flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column;
+        }
+        .view {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            display: none; flex-direction: column; overflow-y: auto;
+        }
+        .view.active { display: flex; }
+
+        /* History */
+        #history-list {
+            flex: 1; list-style: none; padding: 0; margin: 0; overflow-y: auto; margin-bottom: 15px;
+        }
+        #history-list li {
+            padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-family: 'JetBrains Mono', monospace; cursor: pointer; transition: all 0.2s;
+            animation: fadeIn 0.3s ease;
+        }
+        #history-list li:hover { background: rgba(0, 245, 255, 0.1); padding-left: 15px; }
+        .hist-exp { color: rgba(255,255,255,0.6); font-size: 0.85rem; margin-bottom: 4px; }
+        .hist-res { color: #00f5ff; font-size: 1.1rem; text-shadow: 0 0 5px rgba(0,245,255,0.3); }
+
+        /* Converter */
+        .converter-container { display: flex; flex-direction: column; gap: 20px; }
+        .neon-input {
+            width: 100%; background: rgba(5,10,20,0.8);
+            border: 1px solid rgba(0,245,255,0.3); border-radius: 8px;
+            color: #fff; padding: 12px; font-family: 'JetBrains Mono';
+            font-size: 1rem; outline: none; transition: border 0.3s;
+        }
+        .neon-input:focus { border-color: #00f5ff; box-shadow: 0 0 10px rgba(0,245,255,0.3); }
+        select.neon-input { cursor: pointer; appearance: none; font-family: 'Orbitron'; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* HYPER SPACE EASTER EGG */
+        #hyperspace {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #fff; opacity: 0; pointer-events: none; z-index: 9999;
+            transition: opacity 1s; mix-blend-mode: screen;
+        }
+        .hyperspeed {
+            opacity: 1 !important;
+            animation: flash 3s ease-in-out;
+            background: radial-gradient(circle, #fff 0%, #00f5ff 40%, #a855f7 80%, #000 100%);
+        }
+        @keyframes flash {
+            0% { opacity: 0; transform: scale(1); }
+            10% { opacity: 1; transform: scale(1.5); }
+            90% { opacity: 1; transform: scale(2); }
+            100% { opacity: 0; transform: scale(3); }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="starfield"></canvas>
+    <div class="perspective-grid"></div>
+    <div class="shooting-star s1"></div>
+    <div class="shooting-star s2"></div>
+    
+    <div class="floating-symbols">
+        <span class="symbol">∑</span><span class="symbol">∫</span><span class="symbol">π</span>
+        <span class="symbol">∞</span><span class="symbol">Δ</span><span class="symbol">∇</span>
+    </div>
+    
+    <div id="hyperspace"></div>
+
+    <main class="calculator-container">
+        <!-- TOP/CENTER: DISPLAY -->
+        <div class="display-wrapper">
+            <div class="brand">COSMO CALC <span style="font-size:0.5rem">v1.0</span></div>
+            <div class="status-bar">
+                <span id="memory-indicator"></span>
+                <span id="angle-mode">DEG</span>
+            </div>
+            <div id="expression" class="expression"></div>
+            <div id="result" class="result" aria-live="polite">0</div>
+        </div>
+
+        <!-- MOBILE TABS -->
+        <div class="mobile-tabs hide-desktop">
+            <button class="tab-btn" data-target="panel-sci" aria-label="Scientific Functions">SCI</button>
+            <button class="tab-btn active" data-target="panel-calc" aria-label="Main Calculator">CALC</button>
+            <button class="tab-btn" data-target="panel-hist" aria-label="History and Units">DATA</button>
+        </div>
+
+        <div class="panels-wrapper">
+            <!-- LEFT PANEL: SCIENTIFIC -->
+            <section id="panel-sci" class="panel panel-left hide-mobile">
+                <div class="keypad keypad-sci">
+                    <button class="btn btn-sci" data-action="toggle-angle" aria-label="Toggle Angle Mode">DEG/RAD</button>
+                    <button class="btn btn-sci" data-val="sin(">sin</button>
+                    <button class="btn btn-sci" data-val="cos(">cos</button>
+                    <button class="btn btn-sci" data-val="tan(">tan</button>
+                    
+                    <button class="btn btn-sci" data-val="asin(">sin⁻¹</button>
+                    <button class="btn btn-sci" data-val="acos(">cos⁻¹</button>
+                    <button class="btn btn-sci" data-val="atan(">tan⁻¹</button>
+                    <button class="btn btn-sci" data-val="e^">eˣ</button>
+
+                    <button class="btn btn-sci" data-val="^2">x²</button>
+                    <button class="btn btn-sci" data-val="^3">x³</button>
+                    <button class="btn btn-sci" data-val="^">xⁿ</button>
+                    <button class="btn btn-sci" data-val="10^">10ˣ</button>
+
+                    <button class="btn btn-sci" data-val="√(">√</button>
+                    <button class="btn btn-sci" data-val="∛(">∛</button>
+                    <button class="btn btn-sci" data-val="ln(">ln</button>
+                    <button class="btn btn-sci" data-val="log(">log</button>
+
+                    <button class="btn btn-sci" data-val="π">π</button>
+                    <button class="btn btn-sci" data-val="e">e</button>
+                    <button class="btn btn-sci" data-val="φ">φ</button>
+                    <button class="btn btn-sci" data-val="log2(">log₂</button>
+                    
+                    <button class="btn btn-sci" data-val="!">n!</button>
+                    <button class="btn btn-sci" data-val="abs(">|x|</button>
+                    <button class="btn btn-sci" data-val=" mod ">mod</button>
+                    <button class="btn btn-sci" data-val="rand">rand</button>
+
+                    <button class="btn btn-mem" data-action="m-clear" aria-label="Memory Clear">MC</button>
+                    <button class="btn btn-mem" data-action="m-recall" aria-label="Memory Recall">MR</button>
+                    <button class="btn btn-mem" data-action="m-add" aria-label="Memory Add">M+</button>
+                    <button class="btn btn-mem" data-action="m-sub" aria-label="Memory Subtract">M-</button>
+                </div>
+            </section>
+
+            <!-- CENTER PANEL: MAIN -->
+            <section id="panel-calc" class="panel panel-center active">
+                <div class="keypad keypad-main">
+                    <button class="btn btn-action" data-action="clear-all" aria-label="Clear All">AC</button>
+                    <button class="btn btn-action" data-action="delete" aria-label="Delete">DEL</button>
+                    <button class="btn btn-val" data-val="(">(</button>
+                    <button class="btn btn-val" data-val=")">)</button>
+                    
+                    <button class="btn btn-val" data-val="7">7</button>
+                    <button class="btn btn-val" data-val="8">8</button>
+                    <button class="btn btn-val" data-val="9">9</button>
+                    <button class="btn btn-op" data-val="÷">÷</button>
+                    
+                    <button class="btn btn-val" data-val="4">4</button>
+                    <button class="btn btn-val" data-val="5">5</button>
+                    <button class="btn btn-val" data-val="6">6</button>
+                    <button class="btn btn-op" data-val="×">×</button>
+                    
+                    <button class="btn btn-val" data-val="1">1</button>
+                    <button class="btn btn-val" data-val="2">2</button>
+                    <button class="btn btn-val" data-val="3">3</button>
+                    <button class="btn btn-op" data-val="−">−</button>
+                    
+                    <button class="btn btn-val" data-val=".">.</button>
+                    <button class="btn btn-val" data-val="0">0</button>
+                    <button class="btn btn-action" data-action="negate" aria-label="Negate">±</button>
+                    <button class="btn btn-op" data-val="+">+</button>
+                    
+                    <button class="btn btn-op" data-val="%">%</button>
+                    <button class="btn btn-action" data-action="ans">ANS</button>
+                    <button class="btn btn-equals col-span-2" data-action="calculate" aria-label="Calculate">=</button>
+                </div>
+            </section>
+
+            <!-- RIGHT PANEL: HISTORY & UNITS -->
+            <section id="panel-hist" class="panel panel-right hide-mobile">
+                <div class="right-tabs">
+                    <button class="sub-tab-btn active" data-target="history-view">HISTORY</button>
+                    <button class="sub-tab-btn" data-target="converter-view">CONVERTER</button>
+                </div>
+                <div class="right-content">
+                    <div id="history-view" class="view active">
+                        <ul id="history-list"></ul>
+                        <button id="clear-history" class="btn btn-action" style="padding:15px; margin-top:auto;" aria-label="Clear History">Clear History</button>
+                    </div>
+                    <div id="converter-view" class="view" style="gap: 20px;">
+                        <select id="convert-category" class="neon-input" aria-label="Conversion Category">
+                            <option value="length">Length</option>
+                            <option value="mass">Mass</option>
+                            <option value="temp">Temperature</option>
+                            <option value="speed">Speed</option>
+                            <option value="energy">Energy</option>
+                            <option value="data">Data</option>
+                        </select>
+                        <div style="position:relative;">
+                            <label style="font-size:0.8rem; color:#a855f7;">From</label>
+                            <input type="number" id="convert-from-val" class="neon-input" value="1" style="margin-bottom:10px" aria-label="Convert From Value">
+                            <select id="convert-from-unit" class="neon-input" aria-label="Convert From Unit"></select>
+                        </div>
+                        <div style="position:relative;">
+                            <label style="font-size:0.8rem; color:#00f5ff;">To</label>
+                            <input type="text" id="convert-to-val" class="neon-input" readonly style="margin-bottom:10px" aria-label="Convert To Value">
+                            <select id="convert-to-unit" class="neon-input" aria-label="Convert To Unit"></select>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // GLOBAL STATE
+        let expression = '';
+        let currentAnswer = 0;
+        let isDeg = true;
+        let memory = 0;
+        let history = JSON.parse(localStorage.getItem('cosmocalc_history') || '[]');
+        let typeWriterId = 0;
+        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        // UI ELEMENTS
+        const expEl = document.getElementById('expression');
+        const resEl = document.getElementById('result');
+        const memModeEl = document.getElementById('memory-indicator');
+        const angleModeEl = document.getElementById('angle-mode');
+        const historyListEl = document.getElementById('history-list');
+
+        // STARFIELD BACKGROUND
+        const canvas = document.getElementById('starfield');
+        const ctx = canvas.getContext('2d');
+        let stars = [];
+        function initStars() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            stars = [];
+            for(let i=0; i<200; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    z: Math.random() * 2 + 0.1,
+                    alpha: Math.random()
+                });
+            }
+        }
+        function drawStars() {
+            if (prefersReducedMotion) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for(let star of stars) {
+                star.y -= star.z * 0.5; // drifting upward slowly
+                if(star.y < 0) {
+                    star.y = canvas.height;
+                    star.x = Math.random() * canvas.width;
+                }
+                ctx.fillStyle = `rgba(255,255,255,${star.alpha})`;
+                ctx.fillRect(star.x, star.y, star.z * 1.5, star.z * 1.5);
+            }
+            requestAnimationFrame(drawStars);
+        }
+        if (!prefersReducedMotion) {
+            window.addEventListener('resize', initStars);
+            initStars();
+            drawStars();
+        }
+
+        // RIPPLE EFFECT
+        document.querySelectorAll('.btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                if(prefersReducedMotion) return;
+                const rect = this.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                const ripple = document.createElement('div');
+                ripple.className = 'ripple';
+                ripple.style.left = `${x}px`;
+                ripple.style.top = `${y}px`;
+                this.appendChild(ripple);
+                setTimeout(() => ripple.remove(), 600);
+            });
+        });
+
+        // TAB LOGIC (Mobile & Right Panel)
+        const tabBtns = document.querySelectorAll('.mobile-tabs .tab-btn');
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                tabBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                document.querySelectorAll('.panels-wrapper > .panel').forEach(p => {
+                    p.classList.remove('active');
+                    p.classList.add('hide-mobile');
+                });
+                const target = document.getElementById(btn.getAttribute('data-target'));
+                target.classList.remove('hide-mobile');
+                target.classList.add('active');
+            });
+        });
+
+        // SWIPE LOGIC
+        let touchStartX = 0;
+        let touchEndX = 0;
+        const panelsWrap = document.querySelector('.panels-wrapper');
+        panelsWrap.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; }, {passive: true});
+        panelsWrap.addEventListener('touchend', e => { 
+            touchEndX = e.changedTouches[0].screenX; 
+            handleSwipe();
+        }, {passive: true});
+
+        const panelOrder = ['panel-sci', 'panel-calc', 'panel-hist'];
+        function handleSwipe() {
+            if(window.innerWidth > 768) return;
+            const diff = touchEndX - touchStartX;
+            if(Math.abs(diff) < 50) return;
+            
+            const currentTabBtn = document.querySelector('.mobile-tabs .tab-btn.active');
+            const currentId = currentTabBtn.getAttribute('data-target');
+            let idx = panelOrder.indexOf(currentId);
+            
+            if (diff < -50 && idx < 2) idx++; // Swiped left -> Next
+            else if (diff > 50 && idx > 0) idx--; // Swiped right -> Prev
+            
+            const nextId = panelOrder[idx];
+            document.querySelector(`.mobile-tabs .tab-btn[data-target="${nextId}"]`).click();
+        }
+
+        const subTabBtns = document.querySelectorAll('.sub-tab-btn');
+        subTabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                subTabBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                document.querySelectorAll('.right-content .view').forEach(v => v.classList.remove('active'));
+                document.getElementById(btn.getAttribute('data-target')).classList.add('active');
+            });
+        });
+
+        // TYPEWRITER EFFECT
+        async function typeWriterOutput(text, element) {
+            let currentId = ++typeWriterId;
+            element.textContent = '';
+            
+            // Check for shake error
+            element.classList.remove('shake');
+            if (text === 'Error' || text === 'undefined... like the universe') {
+                void element.offsetWidth; // trigger reflow
+                element.classList.add('shake');
+            }
+
+            if (prefersReducedMotion) {
+                element.textContent = text;
+                return;
+            }
+            for (let i = 0; i < text.length; i++) {
+                if (typeWriterId !== currentId) return;
+                element.textContent += text[i];
+                await new Promise(r => setTimeout(r, 80));
+            }
+        }
+
+        // HISTORY MANAGEMENT
+        function updateHistoryUI() {
+            historyListEl.innerHTML = '';
+            history.forEach(item => {
+                const li = document.createElement('li');
+                li.innerHTML = `<div class="hist-exp">${item.exp}</div><div class="hist-res">${item.res}</div>`;
+                li.addEventListener('click', () => {
+                    expression = item.exp;
+                    updateDisplay();
+                });
+                historyListEl.appendChild(li);
+            });
+        }
+        function addToHistory(exp, res) {
+            history.unshift({exp, res});
+            if(history.length > 20) history.pop();
+            localStorage.setItem('cosmocalc_history', JSON.stringify(history));
+            updateHistoryUI();
+        }
+        document.getElementById('clear-history').addEventListener('click', () => {
+            history = []; localStorage.removeItem('cosmocalc_history'); updateHistoryUI();
+        });
+        updateHistoryUI();
+
+        // UNIT CONVERTER
+        const UNITS = {
+            length: { base: 'm', m: 1, km: 1000, cm: 0.01, mm: 0.001, mi: 1609.34, yd: 0.9144, ft: 0.3048, 'in': 0.0254, ly: 9.461e15 },
+            mass:   { base: 'kg', kg: 1, g: 0.001, mg: 1e-6, lb: 0.453592, oz: 0.0283495, mt: 1000 },
+            temp:   { base: 'K', C: 1, F: 1, K: 1 }, // Special handling
+            speed:  { base: 'm/s', 'm/s': 1, 'km/h': 0.277778, mph: 0.44704, kn: 0.514444, c: 299792458 },
+            energy: { base: 'J', J: 1, kJ: 1000, cal: 4.184, kcal: 4184, Wh: 3600, kWh: 3.6e6, eV: 1.60218e-19 },
+            data:   { base: 'B', B: 1, KB: 1024, MB: 1048576, GB: 1073741824, TB: 1099511627776, bit: 0.125 }
+        };
+        const catSelect = document.getElementById('convert-category');
+        const fromSel = document.getElementById('convert-from-unit');
+        const toSel = document.getElementById('convert-to-unit');
+        const fromIn = document.getElementById('convert-from-val');
+        const toIn = document.getElementById('convert-to-val');
+        
+        function populateUnits() {
+            const cat = catSelect.value;
+            const units = Object.keys(UNITS[cat]).filter(k => k !== 'base');
+            fromSel.innerHTML = ''; toSel.innerHTML = '';
+            units.forEach(u => {
+                fromSel.appendChild(new Option(u, u));
+                toSel.appendChild(new Option(u, u));
+            });
+            if (units.length > 1) toSel.selectedIndex = 1;
+            doConversion();
+        }
+        catSelect.addEventListener('change', populateUnits);
+        
+        function doConversion() {
+            const cat = catSelect.value;
+            const fromU = fromSel.value;
+            const toU = toSel.value;
+            const val = parseFloat(fromIn.value);
+            if(isNaN(val)) { toIn.value = ''; return; }
+            
+            if (cat === 'temp') {
+                let k;
+                if(fromU === 'C') k = val + 273.15;
+                else if(fromU === 'F') k = (val - 32) * 5/9 + 273.15;
+                else k = val;
+                
+                let res;
+                if(toU === 'C') res = k - 273.15;
+                else if(toU === 'F') res = (k - 273.15) * 9/5 + 32;
+                else res = k;
+                toIn.value = parseFloat(res.toPrecision(10));
+            } else {
+                const baseVal = val * UNITS[cat][fromU];
+                const res = baseVal / UNITS[cat][toU];
+                toIn.value = parseFloat(res.toPrecision(10));
+            }
+        }
+        fromSel.addEventListener('change', doConversion);
+        toSel.addEventListener('change', doConversion);
+        fromIn.addEventListener('input', doConversion);
+        populateUnits();
+
+        // MATH PARSER & CALCULATOR LOGIC
+        function updateDisplay() {
+            expEl.textContent = expression;
+            // Scroll to end
+            expEl.scrollLeft = expEl.scrollWidth;
+        }
+
+        // Tokenizer for Shunting-yard
+        function tokenize(str) {
+            str = str.replace(/\s+/g, '');
+            // Convert display operators to parseable ones
+            str = str.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/"/g, '');
+            let tokens = [];
+            let i = 0;
+            while(i < str.length) {
+                let char = str[i];
+                if (/[0-9.]/.test(char)) {
+                    let num = '';
+                    while(i < str.length && /[0-9.]/.test(str[i])) { num += str[i]; i++; }
+                    tokens.push({type: 'NUM', val: parseFloat(num)});
+                    continue;
+                }
+                if (/[a-zA-Zπeφ]/.test(char)) {
+                    let func = '';
+                    while(i < str.length && /[a-zA-Zπeφ0-9_]/.test(str[i])) { func += str[i]; i++; }
+                    if (['π', 'e', 'φ'].includes(func)) {
+                        tokens.push({type: 'CONST', val: func});
+                    } else if (func === 'mod') {
+                        tokens.push({type: 'OP', val: 'mod'});
+                    } else if (func === 'rand') {
+                        tokens.push({type: 'NUM', val: Math.random()});
+                    } else {
+                        tokens.push({type: 'FUNC', val: func});
+                    }
+                    continue;
+                }
+                if (['+', '-', '*', '/', '^', '%', '!', '(', ')', '√', '∛'].includes(char)) {
+                    let type = 'OP';
+                    if (char === '(') type = 'LPAREN';
+                    if (char === ')') type = 'RPAREN';
+                    if (char === '!') type = 'POSTFIX';
+                    if (char === '√' || char === '∛') type = 'FUNC';
+                    tokens.push({type: type, val: char});
+                    i++;
+                    continue;
+                }
+                i++; // skip unknown chars
+            }
+            
+            // Process implicit multiplications
+            let newTokens = [];
+            for (let j = 0; j < tokens.length; j++) {
+                if (j > 0) {
+                    let prev = tokens[j-1];
+                    let curr = tokens[j];
+                    let needsMult = 
+                        (prev.type === 'NUM' && (curr.type === 'FUNC' || curr.type === 'CONST' || curr.type === 'LPAREN')) ||
+                        (prev.type === 'CONST' && (curr.type === 'FUNC' || curr.type === 'CONST' || curr.type === 'LPAREN' || curr.type === 'NUM')) ||
+                        (prev.type === 'RPAREN' && (curr.type === 'FUNC' || curr.type === 'CONST' || curr.type === 'LPAREN' || curr.type === 'NUM')) ||
+                        (prev.type === 'POSTFIX' && (curr.type === 'FUNC' || curr.type === 'CONST' || curr.type === 'LPAREN' || curr.type === 'NUM'));
+                    if (needsMult) newTokens.push({type: 'OP', val: '*'});
+                }
+                newTokens.push(tokens[j]);
+            }
+            return newTokens;
+        }
+
+        const PRECEDENCE = { '+': 1, '-': 1, '*': 2, '/': 2, '%': 2, 'mod': 2, '-u': 3, '^': 4 };
+        const RIGHT_ASSOC = { '^': true, '-u': true };
+
+        function shuntingYard(tokens) {
+            let output = []; let ops = [];
+            for (let i = 0; i < tokens.length; i++) {
+                let t = tokens[i];
+                if (t.type === 'NUM' || t.type === 'CONST') output.push(t);
+                else if (t.type === 'FUNC') ops.push(t);
+                else if (t.type === 'POSTFIX') output.push(t);
+                else if (t.type === 'OP') {
+                    let op = t.val;
+                    if (op === '-' && (i === 0 || ['OP', 'LPAREN'].includes(tokens[i-1].type))) op = '-u';
+                    while (ops.length > 0) {
+                        let top = ops[ops.length - 1];
+                        if (top.type === 'LPAREN') break;
+                        let p1 = PRECEDENCE[op] || 0;
+                        let p2 = (top.type === 'FUNC') ? 5 : (PRECEDENCE[top.val] || 0);
+                        if ((!RIGHT_ASSOC[op] && p1 <= p2) || (RIGHT_ASSOC[op] && p1 < p2)) output.push(ops.pop());
+                        else break;
+                    }
+                    ops.push({type: 'OP', val: op});
+                } else if (t.type === 'LPAREN') ops.push(t);
+                else if (t.type === 'RPAREN') {
+                    while (ops.length > 0 && ops[ops.length - 1].type !== 'LPAREN') output.push(ops.pop());
+                    if (ops.length > 0 && ops[ops.length - 1].type === 'LPAREN') ops.pop();
+                    if (ops.length > 0 && ops[ops.length - 1].type === 'FUNC') output.push(ops.pop());
+                }
+            }
+            while(ops.length > 0) output.push(ops.pop());
+            return output;
+        }
+
+        function factorial(n) {
+            if (n < 0 || !Number.isInteger(n)) return NaN;
+            if (n === 0 || n === 1) return 1;
+            let res = 1; for(let i = 2; i <= n; i++) res *= i; return res;
+        }
+
+        function evaluateRPN(rpn) {
+            if (rpn.length === 0) return 0;
+            let stack = [];
+            let toRad = isDeg ? Math.PI / 180 : 1;
+            let fromRad = isDeg ? 180 / Math.PI : 1;
+            
+            for (let t of rpn) {
+                if (t.type === 'NUM') stack.push(t.val);
+                else if (t.type === 'CONST') {
+                    if (t.val === 'π') stack.push(Math.PI);
+                    else if (t.val === 'e') stack.push(Math.E);
+                    else if (t.val === 'φ') stack.push(1.618033988749895);
+                } else if (t.type === 'POSTFIX') {
+                    if (stack.length < 1) throw new Error("Format error");
+                    let a = stack.pop();
+                    if (t.val === '!') stack.push(factorial(a));
+                } else if (t.type === 'FUNC' || (t.type === 'OP' && t.val === '-u')) {
+                    if (stack.length < 1) throw new Error("Format error");
+                    if (t.val === '-u') { stack.push(-stack.pop()); continue; }
+                    let a = stack.pop();
+                    switch (t.val) {
+                        case 'sin': stack.push(Math.sin(a * toRad)); break;
+                        case 'cos': stack.push(Math.cos(a * toRad)); break;
+                        case 'tan': stack.push(Math.tan(a * toRad)); break;
+                        case 'asin': stack.push(Math.asin(a) * fromRad); break;
+                        case 'acos': stack.push(Math.acos(a) * fromRad); break;
+                        case 'atan': stack.push(Math.atan(a) * fromRad); break;
+                        case 'sqrt': case '√': stack.push(Math.sqrt(a)); break;
+                        case 'cbrt': case '∛': stack.push(Math.cbrt(a)); break;
+                        case 'ln': stack.push(Math.log(a)); break;
+                        case 'log': stack.push(Math.log10(a)); break;
+                        case 'log2': stack.push(Math.log2(a)); break;
+                        case 'abs': stack.push(Math.abs(a)); break;
+                    }
+                } else if (t.type === 'OP') {
+                    if (stack.length < 2) throw new Error("Format error");
+                    let b = stack.pop(); let a = stack.pop();
+                    switch(t.val) {
+                        case '+': stack.push(a + b); break;
+                        case '-': stack.push(a - b); break;
+                        case '*': stack.push(a * b); break;
+                        case '/': 
+                            if (b === 0) throw new Error("Divide by zero");
+                            stack.push(a / b); break;
+                        case '%': stack.push(a % b); break;
+                        case 'mod': stack.push(((a % b) + b) % b); break;
+                        case '^': stack.push(Math.pow(a, b)); break;
+                    }
+                }
+            }
+            if (stack.length !== 1) throw new Error("Format error");
+            return stack[0];
+        }
+
+        // BUTTON HANDLERS
+        function handleInput(val) {
+            expression += val;
+            updateDisplay();
+        }
+
+        function handleAction(action) {
+            switch(action) {
+                case 'clear-all':
+                    expression = ''; typeWriterId++; resEl.textContent = '0'; resEl.classList.remove('shake'); updateDisplay(); break;
+                case 'delete':
+                    expression = expression.slice(0, -1); updateDisplay(); break;
+                case 'toggle-angle':
+                    isDeg = !isDeg; angleModeEl.textContent = isDeg ? 'DEG' : 'RAD'; break;
+                case 'ans':
+                    expression += 'ANS'; updateDisplay(); break;
+                case 'negate':
+                    const match = expression.match(/[0-9.]+$/);
+                    if (match) expression = expression.slice(0, -match[0].length) + '(-' + match[0] + ')';
+                    else expression += '(-';
+                    updateDisplay(); break;
+                case 'm-clear': memory = 0; memModeEl.textContent = ''; break;
+                case 'm-recall': expression += memory.toString(); updateDisplay(); break;
+                case 'm-add': memory += currentAnswer; memModeEl.textContent = memory !== 0 ? 'M' : ''; break;
+                case 'm-sub': memory -= currentAnswer; memModeEl.textContent = memory !== 0 ? 'M' : ''; break;
+                case 'calculate':
+                    if (!expression) return;
+                    let parseExp = expression.replace(/ANS/g, currentAnswer.toString());
+                    
+                    // Easter Eggs before parsing
+                    if (parseExp === "0÷0" || parseExp === "0/0") {
+                        typeWriterOutput("undefined... like the universe", resEl);
+                        return;
+                    }
+                    if (parseExp.startsWith("3.1415926")) {
+                        // starburst
+                        canvas.style.transform = "scale(2)";
+                        setTimeout(() => { canvas.style.transform = "scale(1)"; canvas.style.transition = "transform 1s"; }, 100);
+                    }
+                    
+                    try {
+                        let tokens = tokenize(parseExp);
+                        let rpn = shuntingYard(tokens);
+                        let val = evaluateRPN(rpn);
+                        
+                        // Formatting
+                        let resStr = parseFloat(val.toPrecision(12)).toString();
+                        if (val === 42) resStr = "The Answer to Everything";
+                        if (!isFinite(val)) resStr = "Error"; // Prevent raw Infinity/NaN sometimes
+                        
+                        currentAnswer = val;
+                        typeWriterOutput(resStr, resEl);
+                        addToHistory(expression, resStr);
+                    } catch(e) {
+                        typeWriterOutput("Error", resEl);
+                    }
+                    break;
+            }
+        }
+
+        document.querySelectorAll('.btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (btn.hasAttribute('data-val')) handleInput(btn.getAttribute('data-val'));
+                else if (btn.hasAttribute('data-action')) handleAction(btn.getAttribute('data-action'));
+            });
+        });
+
+        // KEYBOARD SUPPORT & KONAMI CODE
+        const konamiCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+        let konamiIndex = 0;
+
+        const KEY_MAP = {
+            'Enter': {action: 'calculate'}, '=': {action: 'calculate'},
+            'Escape': {action: 'clear-all'}, 'Backspace': {action: 'delete'},
+            '+': {val: '+'}, '-': {val: '−'}, '*': {val: '×'}, '/': {val: '÷'},
+            '%': {val: '%'}, '.': {val: '.'}, '(': {val: '('}, ')': {val: ')'},
+            '^': {val: '^'}
+        };
+        for(let i=0; i<=9; i++) KEY_MAP[i.toString()] = {val: i.toString()};
+
+        document.addEventListener('keydown', (e) => {
+            // Konami Code Logic
+            if (e.key === konamiCode[konamiIndex] || e.key.toLowerCase() === konamiCode[konamiIndex]) {
+                konamiIndex++;
+                if (konamiIndex === konamiCode.length) {
+                    const overlay = document.getElementById('hyperspace');
+                    overlay.classList.add('hyperspeed');
+                    setTimeout(() => overlay.classList.remove('hyperspeed'), 3000);
+                    konamiIndex = 0;
+                }
+            } else { konamiIndex = 0; }
+
+            // Keyboard Mapping
+            const map = KEY_MAP[e.key];
+            if (map) {
+                e.preventDefault();
+                if (map.val) handleInput(map.val);
+                else if (map.action) handleAction(map.action);
+                
+                // Visual feedback
+                let btn;
+                if(map.val) btn = document.querySelector(`.btn[data-val="${map.val}"]`);
+                else btn = document.querySelector(`.btn[data-action="${map.action}"]`);
+                if(btn) {
+                    btn.focus();
+                    btn.classList.add('active-sim');
+                    setTimeout(() => btn.classList.remove('active-sim'), 100);
+                }
+            }
+        });
+        
+    </script>
+
+    <!-- CINEMATIC TOOLTIPS INJECTION -->
+    <script>
+        (function() {
+            // Disable on mobile/touch interfaces
+            if (window.matchMedia('(max-width: 768px)').matches || ('ontouchstart' in window) || navigator.maxTouchPoints > 0) return;
+
+            const tooltipData = {
+                // Actions
+                'action:clear-all': { title: 'AC', name: 'All Clear', func: 'Clears the current expression and memory', ex: 'AC' },
+                'action:delete': { title: 'DEL', name: 'Delete', func: 'Removes the last entered character', ex: 'DEL' },
+                'action:toggle-angle': { title: 'DEG/RAD', name: 'Angle Toggle', func: 'Switches between Degrees and Radians', ex: 'DEG → RAD' },
+                'action:negate': { title: '±', name: 'Negate', func: 'Inverts the sign of the current value', ex: '5 → -5' },
+                'action:ans': { title: 'ANS', name: 'Answer', func: 'Inserts the previous calculation result', ex: 'ANS × 2' },
+                'action:calculate': { title: '=', name: 'Calculate', func: 'Evaluates the current expression', ex: '2 + 2 → 4' },
+                'action:m-clear': { title: 'MC', name: 'Memory Clear', func: 'Clears the stored memory value', ex: 'MC' },
+                'action:m-recall': { title: 'MR', name: 'Memory Recall', func: 'Recalls the stored memory value', ex: 'MR → 42' },
+                'action:m-add': { title: 'M+', name: 'Memory Add', func: 'Adds current result to memory', ex: 'M+' },
+                'action:m-sub': { title: 'M-', name: 'Memory Subtract', func: 'Subtracts current result from memory', ex: 'M-' },
+                
+                // Operators & Values
+                'val:sin(': { title: 'sin', name: 'Sine Function', func: 'Returns the sine of an angle', ex: 'sin(90) → 1' },
+                'val:cos(': { title: 'cos', name: 'Cosine Function', func: 'Returns the cosine of an angle', ex: 'cos(0) → 1' },
+                'val:tan(': { title: 'tan', name: 'Tangent Function', func: 'Returns the tangent of an angle', ex: 'tan(45) → 1' },
+                'val:asin(': { title: 'sin⁻¹', name: 'Arcsine', func: 'Returns the inverse sine of a value', ex: 'asin(1) → 90' },
+                'val:acos(': { title: 'cos⁻¹', name: 'Arccosine', func: 'Returns the inverse cosine of a value', ex: 'acos(1) → 0' },
+                'val:atan(': { title: 'tan⁻¹', name: 'Arctangent', func: 'Returns the inverse tangent of a value', ex: 'atan(1) → 45' },
+                'val:e^': { title: 'eˣ', name: 'Exponential', func: "Euler's number raised to power x", ex: 'e^1 → 2.718' },
+                'val:10^': { title: '10ˣ', name: 'Power of 10', func: '10 raised to the power of x', ex: '10^3 → 1000' },
+                'val:^2': { title: 'x²', name: 'Square', func: 'Multiplies a number by itself', ex: '3^2 → 9' },
+                'val:^3': { title: 'x³', name: 'Cube', func: 'Multiplies a number by itself twice', ex: '2^3 → 8' },
+                'val:^': { title: 'xⁿ', name: 'Power', func: 'Raises a number to the power of n', ex: '2^4 → 16' },
+                'val:√(': { title: '√', name: 'Square Root', func: 'Calculates the square root of a number', ex: '√(9) → 3' },
+                'val:∛(': { title: '∛', name: 'Cube Root', func: 'Calculates the cube root of a number', ex: '∛(27) → 3' },
+                'val:ln(': { title: 'ln', name: 'Natural Log', func: 'Calculates logarithm to base e', ex: 'ln(e) → 1' },
+                'val:log(': { title: 'log', name: 'Base-10 Log', func: 'Calculates logarithm to base 10', ex: 'log(100) → 2' },
+                'val:log2(': { title: 'log₂', name: 'Base-2 Log', func: 'Calculates logarithm to base 2', ex: 'log2(8) → 3' },
+                'val:π': { title: 'π', name: 'Pi', func: 'Mathematical constant Pi', ex: 'π → 3.14159' },
+                'val:e': { title: 'e', name: "Euler's Number", func: 'Mathematical constant e', ex: 'e → 2.71828' },
+                'val:φ': { title: 'φ', name: 'Golden Ratio', func: 'Mathematical constant Phi', ex: 'φ → 1.61803' },
+                'val:c': { title: 'c', name: 'Speed of Light', func: 'Speed of light in m/s', ex: 'c → 299792458' },
+                'val:ℏ': { title: 'ℏ', name: 'Planck Constant', func: 'Reduced Planck constant', ex: 'ℏ → 1.054e-34' },
+                'val:floor(': { title: 'floor', name: 'Floor', func: 'Rounds down to nearest integer', ex: 'floor(3.8) → 3' },
+                'val:ceil(': { title: 'ceil', name: 'Ceil', func: 'Rounds up to nearest integer', ex: 'ceil(3.2) → 4' },
+                'val:round(': { title: 'round', name: 'Round', func: 'Rounds to nearest integer', ex: 'round(3.5) → 4' },
+                'val:!': { title: 'n!', name: 'Factorial', func: 'Product of integers from 1 to n', ex: '5! → 120' },
+                'val:abs(': { title: '|x|', name: 'Absolute Value', func: 'Distance of a number from zero', ex: 'abs(-5) → 5' },
+                'val: mod ': { title: 'mod', name: 'Modulo', func: 'Returns the remainder of division', ex: '10 mod 3 → 1' },
+                'val:rand': { title: 'rand', name: 'Random', func: 'Generates a random float (0 to 1)', ex: 'rand → 0.428' },
+                'val:+': { title: '+', name: 'Add', func: 'Addition operation', ex: '2+2 → 4' },
+                'val:−': { title: '−', name: 'Subtract', func: 'Subtraction operation', ex: '5−3 → 2' },
+                'val:×': { title: '×', name: 'Multiply', func: 'Multiplication operation', ex: '3×4 → 12' },
+                'val:÷': { title: '÷', name: 'Divide', func: 'Division operation', ex: '10÷2 → 5' },
+                'val:%': { title: '%', name: 'Percentage / Mod', func: 'Percentage or Modulo operation', ex: '50%2 → 0' },
+                'val:(': { title: '(', name: 'Open Paren', func: 'Starts a grouped expression', ex: '(2+3)×2' },
+                'val:)': { title: ')', name: 'Close Paren', func: 'Ends a grouped expression', ex: '(2+3)×2' },
+                'val:0': { title: '0', name: 'Number 0', func: 'Digit Zero', ex: '0' },
+                'val:1': { title: '1', name: 'Number 1', func: 'Digit One', ex: '1' },
+                'val:2': { title: '2', name: 'Number 2', func: 'Digit Two', ex: '2' },
+                'val:3': { title: '3', name: 'Number 3', func: 'Digit Three', ex: '3' },
+                'val:4': { title: '4', name: 'Number 4', func: 'Digit Four', ex: '4' },
+                'val:5': { title: '5', name: 'Number 5', func: 'Digit Five', ex: '5' },
+                'val:6': { title: '6', name: 'Number 6', func: 'Digit Six', ex: '6' },
+                'val:7': { title: '7', name: 'Number 7', func: 'Digit Seven', ex: '7' },
+                'val:8': { title: '8', name: 'Number 8', func: 'Digit Eight', ex: '8' },
+                'val:9': { title: '9', name: 'Number 9', func: 'Digit Nine', ex: '9' },
+                'val:.': { title: '.', name: 'Decimal Point', func: 'Marks a decimal fraction', ex: '3.14' }
+            };
+
+            // Inject CSS
+            const style = document.createElement('style');
+            style.textContent = `
+                #spaceship-tooltip {
+                    position: fixed;
+                    pointer-events: none;
+                    z-index: 10000;
+                    background: rgba(5, 10, 20, 0.95);
+                    border: 1px solid rgba(0, 245, 255, 0.4);
+                    padding: 14px 18px;
+                    width: 280px;
+                    color: #fff;
+                    font-family: 'Orbitron', sans-serif;
+                    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 20px rgba(0, 245, 255, 0.15), inset 0 0 15px rgba(0, 245, 255, 0.05);
+                    backdrop-filter: blur(4px);
+                    opacity: 0;
+                    transform: scale(0.85) translateY(8px);
+                    transform-origin: bottom center;
+                    transition: opacity 0.1s ease-in, transform 0.1s ease-in;
+                    background-image: linear-gradient(rgba(0, 245, 255, 0.04) 1px, transparent 1px);
+                    background-size: 100% 4px;
+                }
+                @media (hover: none) { 
+                    #spaceship-tooltip { display: none !important; } 
+                }
+                #spaceship-tooltip.active {
+                    opacity: 1;
+                    transform: scale(1) translateY(0);
+                    transition: opacity 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+                }
+                #spaceship-tooltip.flip-y {
+                    transform-origin: top center;
+                    transform: scale(0.85) translateY(-8px);
+                }
+                #spaceship-tooltip.active.flip-y {
+                    transform: scale(1) translateY(0);
+                }
+                
+                #spaceship-tooltip .scan-wipe {
+                    position: absolute;
+                    top: 0; left: 0; right: 0; bottom: 0;
+                    background: linear-gradient(to bottom, transparent 0%, rgba(0, 245, 255, 0.6) 50%, transparent 100%);
+                    height: 12px;
+                    width: 100%;
+                    opacity: 0;
+                    pointer-events: none;
+                    mix-blend-mode: screen;
+                }
+                #spaceship-tooltip.active .scan-wipe {
+                    animation: sh-wipeDown 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+                }
+                @keyframes sh-wipeDown {
+                    0% { top: -12px; opacity: 1; }
+                    100% { top: 100%; opacity: 0; }
+                }
+
+                .tt-corner { position: absolute; width: 10px; height: 10px; border: 2px solid #00f5ff; opacity: 0; transition: opacity 0.1s; border-radius: 1px; }
+                .tt-tl { top: -2px; left: -2px; border-right: none; border-bottom: none; }
+                .tt-tr { top: -2px; right: -2px; border-left: none; border-bottom: none; }
+                .tt-bl { bottom: -2px; left: -2px; border-right: none; border-top: none; }
+                .tt-br { bottom: -2px; right: -2px; border-left: none; border-top: none; }
+                
+                #spaceship-tooltip.active .tt-tl { opacity: 1; transition: opacity 0.1s ease 0s; }
+                #spaceship-tooltip.active .tt-tr { opacity: 1; transition: opacity 0.1s ease 0.03s; }
+                #spaceship-tooltip.active .tt-bl { opacity: 1; transition: opacity 0.1s ease 0.06s; }
+                #spaceship-tooltip.active .tt-br { opacity: 1; transition: opacity 0.1s ease 0.09s; }
+
+                .tt-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; border-bottom: 1px solid rgba(0, 245, 255, 0.25); padding-bottom: 6px; }
+                .tt-symbol { font-size: 1.8rem; font-weight: 900; color: #00f5ff; text-shadow: 0 0 10px rgba(0,245,255,0.7); }
+                .tt-name { font-size: 0.75rem; color: #a855f7; letter-spacing: 1.5px; opacity: 0.9; }
+                
+                .tt-body { font-size: 0.85rem; line-height: 1.5; color: rgba(255,255,255,0.85); margin-bottom: 12px; font-family: 'JetBrains Mono', monospace; font-weight: 400;}
+                .tt-example { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; color: #e9d5ff; background: rgba(168, 85, 247, 0.15); padding: 6px 8px; border-radius: 4px; border-left: 3px solid #a855f7; box-shadow: inset 0 0 8px rgba(168,85,247,0.1); }
+                
+                .tt-footer { margin-top: 12px; font-size: 0.65rem; color: rgba(0, 245, 255, 0.4); text-align: center; letter-spacing: 2px; }
+            `;
+            document.head.appendChild(style);
+
+            // Inject DOM Element
+            const tt = document.createElement('div');
+            tt.id = 'spaceship-tooltip';
+            tt.innerHTML = `
+                <div class="tt-corner tt-tl"></div><div class="tt-corner tt-tr"></div>
+                <div class="tt-corner tt-bl"></div><div class="tt-corner tt-br"></div>
+                <div class="scan-wipe"></div>
+                <div class="tt-header">
+                    <div class="tt-symbol" id="tt-sym"></div>
+                    <div class="tt-name" id="tt-nm"></div>
+                </div>
+                <div class="tt-body" id="tt-fn"></div>
+                <div class="tt-example" id="tt-ex"></div>
+                <div class="tt-footer">CLICK TO INPUT</div>
+            `;
+            document.body.appendChild(tt);
+
+            // Audio Context Setup
+            let audioCtx = null;
+            function playBeep() {
+                try {
+                    if (!audioCtx) {
+                        const AudioContext = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioContext) return;
+                        audioCtx = new AudioContext();
+                    }
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                    
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+                    
+                    gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+                    
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.05);
+                } catch(e) {}
+            }
+
+            const symEl = document.getElementById('tt-sym');
+            const nmEl = document.getElementById('tt-nm');
+            const fnEl = document.getElementById('tt-fn');
+            const exEl = document.getElementById('tt-ex');
+
+            // Attach listeners and data attributes
+            document.querySelectorAll('.btn').forEach(btn => {
+                const val = btn.getAttribute('data-val');
+                const action = btn.getAttribute('data-action');
+                let key = val ? 'val:' + val : 'action:' + action;
+                let data = tooltipData[key];
+
+                // Fallback for simple values
+                if (!data && val && val.match(/^[0-9A-Za-z().]+$/)) {
+                    data = { title: val, name: 'Input', func: 'Calculator input', ex: val };
+                }
+
+                if (data) {
+                    btn.setAttribute('data-tooltip-title', data.title);
+                    btn.setAttribute('data-tooltip-desc', data.func);
+                    btn.setAttribute('data-tooltip-example', data.ex);
+
+                    btn.addEventListener('mouseenter', () => {
+                        playBeep();
+                        
+                        symEl.textContent = data.title;
+                        nmEl.textContent = 'DESIGNATION: ' + data.name.toUpperCase();
+                        fnEl.textContent = data.func;
+                        exEl.textContent = data.ex;
+
+                        // Temporarily remove classes to calculate proper positions without transforms skewing it
+                        tt.classList.remove('active', 'flip-y');
+                        tt.style.left = '-9999px';
+                        tt.style.top = '-9999px';
+                        
+                        const rect = btn.getBoundingClientRect();
+                        
+                        // Wait for DOM update
+                        requestAnimationFrame(() => {
+                            const ttHeight = tt.offsetHeight || 140;
+                            const ttWidth = tt.offsetWidth || 280;
+                            
+                            let top = rect.top - ttHeight - 15;
+                            let flip = false;
+                            
+                            if (top < 10) { 
+                                top = rect.bottom + 15;
+                                flip = true;
+                            }
+
+                            let left = rect.left + (rect.width / 2) - (ttWidth / 2);
+                            if (left < 10) left = 10;
+                            if (left + ttWidth > window.innerWidth - 10) left = window.innerWidth - ttWidth - 10;
+
+                            tt.style.left = left + 'px';
+                            tt.style.top = top + 'px';
+                            if (flip) tt.classList.add('flip-y');
+                            
+                            // Trigger reflow to start opacity transition
+                            void tt.offsetWidth;
+                            tt.classList.add('active');
+                        });
+                    });
+
+                    btn.addEventListener('mouseleave', () => {
+                        tt.classList.remove('active');
+                    });
+                }
+            });
+        })();
+    </script>
+
+    <!-- MISSION BRIEFING OVERLAY -->
+    <button id="guide-trigger" aria-label="Open Symbol Guide" style="position:fixed; bottom:20px; right:20px; width:50px; height:50px; border-radius:25px; background:rgba(10,20,35,0.8); border:1px solid #00f5ff; color:#00f5ff; font-family:'Orbitron'; font-size:1.5rem; cursor:pointer; z-index:9000; box-shadow:0 0 15px rgba(0,245,255,0.3); backdrop-filter:blur(5px); display:flex; justify-content:center; align-items:center; transition:all 0.3s; font-weight:bold;">?</button>
+    
+    <div id="guide-overlay" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(5,10,20,0.95); z-index:11000; transform:translateY(100%); transition:transform 0.4s cubic-bezier(0.2,0.8,0.2,1); backdrop-filter:blur(10px); display:flex; flex-direction:column; padding:0; overflow:hidden;">
+        <div style="padding:20px; border-bottom:1px solid rgba(0,245,255,0.3); display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,0.4);">
+            <div style="font-family:'Orbitron'; color:#00f5ff; font-size:1.5rem; font-weight:bold; letter-spacing:2px; text-shadow:0 0 10px rgba(0,245,255,0.5);">MISSION BRIEFING</div>
+            <button id="guide-close" style="background:transparent; border:none; color:#ff3366; font-size:2rem; cursor:pointer; font-family:sans-serif; line-height:1;">×</button>
+        </div>
+        
+        <div style="display:flex; padding:15px 20px 0; border-bottom:1px solid rgba(168,85,247,0.3); gap:10px; overflow-x:auto;">
+            <button class="guide-tab active" data-target="guide-ops" style="background:transparent; border:none; color:#a855f7; font-family:'Orbitron'; padding:10px 15px; cursor:pointer; border-bottom:2px solid #a855f7; white-space:nowrap; opacity:1; transition:all 0.2s;">Operators</button>
+            <button class="guide-tab" data-target="guide-funcs" style="background:transparent; border:none; color:#fff; font-family:'Orbitron'; padding:10px 15px; cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; opacity:0.6; transition:all 0.2s;">Functions</button>
+            <button class="guide-tab" data-target="guide-consts" style="background:transparent; border:none; color:#fff; font-family:'Orbitron'; padding:10px 15px; cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; opacity:0.6; transition:all 0.2s;">Constants</button>
+            <button class="guide-tab" data-target="guide-mem" style="background:transparent; border:none; color:#fff; font-family:'Orbitron'; padding:10px 15px; cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; opacity:0.6; transition:all 0.2s;">Memory</button>
+        </div>
+        
+        <div style="flex:1; padding:20px; overflow-y:auto; position:relative;">
+            <!-- OPERATORS -->
+            <div id="guide-ops" class="guide-panel" style="display:grid; gap:15px; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));">
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #00f5ff;">
+                    <div style="font-family:'JetBrains Mono'; color:#00f5ff; font-size:1.2rem; margin-bottom:5px;">+ − × ÷</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Basic Arithmetic</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #00f5ff;">
+                    <div style="font-family:'JetBrains Mono'; color:#00f5ff; font-size:1.2rem; margin-bottom:5px;">xⁿ (^)</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Exponentiation (e.g., 2^3 = 8)</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #00f5ff;">
+                    <div style="font-family:'JetBrains Mono'; color:#00f5ff; font-size:1.2rem; margin-bottom:5px;">% / mod</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Modulo / Remainder</div>
+                </div>
+            </div>
+            
+            <!-- FUNCTIONS -->
+            <div id="guide-funcs" class="guide-panel" style="display:none; gap:15px; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));">
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #a855f7;">
+                    <div style="font-family:'JetBrains Mono'; color:#a855f7; font-size:1.2rem; margin-bottom:5px;">sin, cos, tan</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Trigonometric functions (uses selected DEG/RAD mode)</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #a855f7;">
+                    <div style="font-family:'JetBrains Mono'; color:#a855f7; font-size:1.2rem; margin-bottom:5px;">sin⁻¹, cos⁻¹, tan⁻¹</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Inverse trigonometric functions</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #a855f7;">
+                    <div style="font-family:'JetBrains Mono'; color:#a855f7; font-size:1.2rem; margin-bottom:5px;">√, ∛</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Square root and Cube root</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #a855f7;">
+                    <div style="font-family:'JetBrains Mono'; color:#a855f7; font-size:1.2rem; margin-bottom:5px;">ln, log, log₂</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Logarithms (base e, base 10, base 2)</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #a855f7;">
+                    <div style="font-family:'JetBrains Mono'; color:#a855f7; font-size:1.2rem; margin-bottom:5px;">n!</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Factorial (e.g., 5! = 120)</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #a855f7;">
+                    <div style="font-family:'JetBrains Mono'; color:#a855f7; font-size:1.2rem; margin-bottom:5px;">|x|</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Absolute value</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #a855f7;">
+                    <div style="font-family:'JetBrains Mono'; color:#a855f7; font-size:1.2rem; margin-bottom:5px;">rand</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Random number between 0 and 1</div>
+                </div>
+            </div>
+            
+            <!-- CONSTANTS -->
+            <div id="guide-consts" class="guide-panel" style="display:none; gap:15px; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));">
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #fb7185;">
+                    <div style="font-family:'JetBrains Mono'; color:#fb7185; font-size:1.2rem; margin-bottom:5px;">π (Pi)</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">3.14159265359...</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #fb7185;">
+                    <div style="font-family:'JetBrains Mono'; color:#fb7185; font-size:1.2rem; margin-bottom:5px;">e (Euler's Number)</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">2.71828182846...</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #fb7185;">
+                    <div style="font-family:'JetBrains Mono'; color:#fb7185; font-size:1.2rem; margin-bottom:5px;">φ (Golden Ratio)</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">1.61803398875...</div>
+                </div>
+            </div>
+            
+            <!-- MEMORY -->
+            <div id="guide-mem" class="guide-panel" style="display:none; gap:15px; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));">
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #facc15;">
+                    <div style="font-family:'JetBrains Mono'; color:#facc15; font-size:1.2rem; margin-bottom:5px;">M+ / M−</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Add/Subtract current result to memory</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #facc15;">
+                    <div style="font-family:'JetBrains Mono'; color:#facc15; font-size:1.2rem; margin-bottom:5px;">MR</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Recall memory value into expression</div>
+                </div>
+                <div class="guide-item" style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; border-left:3px solid #facc15;">
+                    <div style="font-family:'JetBrains Mono'; color:#facc15; font-size:1.2rem; margin-bottom:5px;">MC</div>
+                    <div style="font-family:'Orbitron'; font-size:0.8rem; color:#ccc;">Clear stored memory</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Mission Briefing Logic
+        const trigger = document.getElementById('guide-trigger');
+        const closeBtn = document.getElementById('guide-close');
+        const overlay = document.getElementById('guide-overlay');
+        const guideTabs = document.querySelectorAll('.guide-tab');
+        const guidePanels = document.querySelectorAll('.guide-panel');
+        
+        trigger.addEventListener('click', () => {
+            overlay.style.transform = 'translateY(0)';
+        });
+        
+        closeBtn.addEventListener('click', () => {
+            overlay.style.transform = 'translateY(100%)';
+        });
+        
+        // Close on Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && overlay.style.transform === 'translateY(0px)') {
+                overlay.style.transform = 'translateY(100%)';
+            }
+        });
+        
+        // Guide Tabs
+        guideTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                guideTabs.forEach(t => {
+                    t.classList.remove('active');
+                    t.style.opacity = '0.6';
+                    t.style.borderBottomColor = 'transparent';
+                    t.style.color = '#fff';
+                });
+                guidePanels.forEach(p => p.style.display = 'none');
+                
+                tab.classList.add('active');
+                tab.style.opacity = '1';
+                
+                let color = '#a855f7';
+                if(tab.getAttribute('data-target') === 'guide-ops') color = '#00f5ff';
+                if(tab.getAttribute('data-target') === 'guide-consts') color = '#fb7185';
+                if(tab.getAttribute('data-target') === 'guide-mem') color = '#facc15';
+                
+                tab.style.borderBottomColor = color;
+                tab.style.color = color;
+                
+                document.getElementById(tab.getAttribute('data-target')).style.display = 'grid';
+            });
+        });
+        
+        // Fix hover effect on hover button
+        trigger.addEventListener('mouseenter', () => trigger.style.transform = 'scale(1.1)');
+        trigger.addEventListener('mouseleave', () => trigger.style.transform = 'scale(1)');
+    </script>
+</body>
+</html>
